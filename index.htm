@@ -1,0 +1,1736 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>工程施工品質缺失改善通知單 - 行動巡檢系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- docx.js & FileSaver.js for Word generation -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '"Inter"', 'sans-serif'],
+          },
+          colors: {
+            starlux: {
+              gold: '#9E8558',
+              dark: '#1E242B',
+              slate: '#2C3540',
+              light: '#F5F3EF'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background-color: #F1F5F9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* 麥克風錄音中脈衝動畫 */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .mic-recording {
+      animation: pulse-ring 1.5s infinite;
+      background-color: #EF4444 !important;
+      color: #FFFFFF !important;
+      border-color: #DC2626 !important;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-28">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md border-b border-amber-600/40">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-amber-600 flex items-center justify-center text-white font-bold shadow-inner">
+          <i class="fa-solid fa-helmet-safety text-lg"></i>
+        </div>
+        <div>
+          <p class="text-[11px] text-amber-400 font-medium tracking-wider">陳信樟建築師事務所｜監造巡檢</p>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">施工品質缺失改善通知單</h1>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="saveStatus" class="hidden sm:inline-flex items-center text-xs text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-700/50">
+          <i class="fa-solid fa-check-circle mr-1"></i>已自動暫存
+        </span>
+        <button type="button" onclick="confirmReset()" class="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-rose-900/80 text-slate-200 hover:text-white rounded-lg border border-slate-700 transition flex items-center gap-1.5" title="清空表單重新開始">
+          <i class="fa-solid fa-rotate-left"></i>
+          <span>清空重置</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 訊息提示 Toast -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- 語音辨識狀態懸浮視窗 -->
+  <div id="speechModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center border border-slate-200">
+      <div class="w-16 h-16 mx-auto rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-4 mic-recording">
+        <i class="fa-solid fa-microphone text-2xl"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-900 mb-1">正在聆聽語音輸入...</h3>
+      <p id="speechTargetLabel" class="text-xs text-slate-500 mb-3">請對著麥克風說出缺失內容</p>
+      <div id="speechInterimText" class="min-h-[3rem] p-3 bg-slate-100 rounded-xl text-sm text-slate-700 font-medium mb-4 flex items-center justify-center">
+        （請開始說話...）
+      </div>
+      <button type="button" onclick="stopSpeechRecognition(true)" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl transition">
+        完成並填入文字
+      </button>
+    </div>
+  </div>
+
+  <!-- 自訂確認對話框 (取代 confirm) -->
+  <div id="resetConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-200">
+      <div class="flex items-center gap-3 text-amber-600 mb-3">
+        <i class="fa-solid fa-file-circle-plus text-2xl"></i>
+        <h3 class="text-lg font-bold text-slate-900">開立下一張缺失通知單？</h3>
+      </div>
+      <p class="text-sm text-slate-600 mb-3 leading-relaxed">
+        系統將清除目前的缺失勾選、語音文字與現場照片，並自動將編號延續為下一組流水號：
+      </p>
+      <div class="p-3 mb-5 bg-amber-50 border border-amber-200 rounded-xl text-center">
+        <span class="text-xs text-amber-800 block">下一張通知單編號將自動設為</span>
+        <span id="nextDocNumberPreview" class="text-lg font-bold text-amber-900 tracking-wider">A-002</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" onclick="closeResetModal()" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition">
+          取消
+        </button>
+        <button type="button" onclick="executeReset()" class="py-2.5 px-4 bg-slate-900 hover:bg-amber-600 text-white font-semibold rounded-xl transition">
+          確定開新單
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主內容區塊 -->
+  <main class="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- 區塊 1：基本資料與日期設定 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-md bg-slate-800 text-white text-xs font-bold flex items-center justify-center">1</span>
+          <h2 class="font-bold text-slate-800 text-base">基本資料與日期設定</h2>
+        </div>
+        <button type="button" onclick="setTodayAllDates()" class="text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-1.5 rounded-lg border border-amber-200 transition">
+          <i class="fa-regular fa-calendar-check mr-1"></i>全部設為今日
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- 工程與廠商固定資訊卡 -->
+        <div class="bg-slate-50/90 rounded-xl p-3 border border-slate-200/80 text-xs sm:text-sm space-y-1.5">
+          <div class="flex flex-col sm:flex-row sm:justify-between">
+            <span class="text-slate-500">工程名稱：</span>
+            <span class="font-bold text-slate-800">星宇航空飛機修護棚廠(備發棟)增建工程</span>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:justify-between">
+            <span class="text-slate-500">承攬廠商：</span>
+            <span class="font-semibold text-slate-700">崇偉營造工程股份有限公司</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- 通知單編號（自動流水號 + 手動修改） -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-600">通知單編號 <span class="text-slate-400 font-normal">(可手動修改)</span></label>
+              <button type="button" id="lastDocHintBtn" onclick="applyLastDocRecord()" title="點擊帶入上次紀錄編號"
+                class="text-[11px] font-medium text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-200/80 transition">
+                上次紀錄：<span id="lastDocNumberDisplay">無</span>
+              </button>
+            </div>
+            <div class="flex gap-1.5">
+              <input type="text" id="docNumber" value="A-001" oninput="saveDraft()"
+                class="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-base font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+              <button type="button" onclick="incrementCurrentDocNumber()" title="將目前編號尾數 +1"
+                class="px-3 py-2.5 bg-slate-100 hover:bg-amber-100 active:bg-amber-200 text-slate-800 hover:text-amber-900 font-bold text-xs rounded-xl border border-slate-300 transition shrink-0 flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i><span>1 跳號</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 日期顯示格式選擇 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Word 輸出日期格式</label>
+            <select id="dateFormat" onchange="saveDraft()"
+              class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+              <option value="roc">民國年 (例：115年12月08日)</option>
+              <option value="rocSlash">民國斜線 (例：115/12/08)</option>
+              <option value="ad">西元年 (例：2026-12-08)</option>
+            </select>
+          </div>
+
+          <!-- Word 表格版面與照片尺寸設定 -->
+          <div class="sm:col-span-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200/90 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-table-cells text-amber-600"></i>
+                <span>Word 固定表格尺寸與版面鎖定</span>
+              </span>
+              <span class="text-[11px] text-slate-400">鎖定固定欄寬與列高，不因文字多寡跑版</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">表格整體版面比例</label>
+                <select id="wordTableScale" onchange="saveDraft()"
+                  class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none">
+                  <option value="compact">緊湊單頁（第一頁滿版不跨頁）</option>
+                  <option value="normal" selected>標準固定格式（與範本一致）</option>
+                  <option value="spacious">加高簽核欄（放大改善說明框）</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">表格文字大小</label>
+                <select id="wordFontSize" onchange="saveDraft()"
+                  class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none">
+                  <option value="18">偏小 (9pt)</option>
+                  <option value="20">適中 (10pt / 範本預設)</option>
+                  <option value="22" selected>標準 (11pt)</option>
+                  <option value="24">偏大 (12pt)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">附件照片框固定高度</label>
+                <select id="wordPhotoSize" onchange="saveDraft()"
+                  class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none">
+                  <option value="210">標準雙框 (高 210px / 每頁2張)</option>
+                  <option value="240">略大雙框 (高 240px / 每頁2張)</option>
+                  <option value="340" selected>固定 9cm 框 (9cm / 每頁2張)</option>
+                  <option value="420">大圖單框 (高 420px / 每頁1張)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 通知日期 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">通知日期</label>
+            <input type="date" id="notifyDate" onchange="saveDraft()"
+              class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+          </div>
+
+          <!-- 抽查日期 -->
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">抽查日期</label>
+            <input type="date" id="inspectDate" onchange="onInspectDateChange()"
+              class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+          </div>
+        </div>
+
+        <!-- 施工位置 -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">施工位置</label>
+          <div class="flex gap-2">
+            <input type="text" id="location" value="飛機修護棚廠(備發棟)增建工程" oninput="saveDraft()"
+              placeholder="請輸入施工位置或樓層區域..."
+              class="flex-1 min-w-0 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm sm:text-base font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+            <button type="button" onclick="startSpeech('location', '施工位置')" title="語音輸入施工位置"
+              class="px-3.5 py-2.5 bg-slate-100 hover:bg-amber-100 active:bg-amber-200 text-slate-700 hover:text-amber-800 rounded-xl border border-slate-300 transition shrink-0 flex items-center justify-center">
+              <i class="fa-solid fa-microphone"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 監造單位抽查人員（下拉選單 + 手動新增 + 刪除選項） -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold text-slate-600">監造單位抽查人員</label>
+            <button type="button" onclick="deleteSelectedInspector()" title="刪除目前選取的人員選項"
+              class="text-[11px] font-medium text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded border border-rose-200/80 transition flex items-center gap-1">
+              <i class="fa-solid fa-trash-can text-[10px]"></i>
+              <span>刪除此人員</span>
+            </button>
+          </div>
+          <div class="flex gap-2">
+            <select id="inspectorSelect" onchange="onInspectorSelectChange()"
+              class="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm sm:text-base font-medium text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none">
+              <!-- 由 JS 動態渲染人員清單與「手動新增人員」選項 -->
+            </select>
+          </div>
+
+          <!-- 手動新增人員輸入列（選擇「手動新增人員」時展開） -->
+          <div id="customInspectorBox" class="hidden mt-2 p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl flex gap-2">
+            <input type="text" id="newInspectorInput" placeholder="請輸入新人員姓名..."
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); confirmAddInspector(); }"
+              class="flex-1 min-w-0 px-3 py-2 bg-white border border-amber-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none" />
+            <button type="button" onclick="startSpeech('newInspectorInput', '新增監造人員姓名')" title="語音輸入人員姓名"
+              class="px-3 py-2 bg-white hover:bg-amber-100 text-slate-700 rounded-lg border border-amber-300 transition shrink-0">
+              <i class="fa-solid fa-microphone text-xs"></i>
+            </button>
+            <button type="button" onclick="confirmAddInspector()"
+              class="px-3.5 py-2 bg-slate-900 hover:bg-amber-600 text-white font-bold text-xs rounded-lg transition shrink-0">
+              新增並選用
+            </button>
+            <button type="button" onclick="cancelAddInspector()"
+              class="px-2.5 py-2 bg-white hover:bg-slate-100 text-slate-600 font-medium text-xs rounded-lg border border-slate-300 transition shrink-0">
+              取消
+            </button>
+          </div>
+        </div>
+
+        <!-- 缺失大類與注意事項勾選 -->
+        <div class="pt-2 border-t border-slate-100 space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-2">缺失大類（可複選）</label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-amber-50/50 transition select-none">
+                <input type="checkbox" id="catQuality" onchange="saveDraft()" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500" />
+                <span class="font-bold text-sm text-slate-800">施工品質</span>
+              </label>
+              <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-amber-50/50 transition select-none">
+                <input type="checkbox" id="catSafety" onchange="saveDraft()" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500" />
+                <span class="font-bold text-sm text-slate-800">勞安缺失</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-2">注意事項勾選</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-amber-50/50 transition select-none">
+                <input type="checkbox" id="notice5Days" checked onchange="saveDraft()" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500" />
+                <span class="font-medium text-xs sm:text-sm text-slate-800">限期改善(5天)</span>
+              </label>
+              <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-amber-50/50 transition select-none">
+                <input type="checkbox" id="noticeImmediate" onchange="saveDraft()" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500" />
+                <span class="font-medium text-xs sm:text-sm text-slate-800">立即改善</span>
+              </label>
+              <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-amber-50/50 transition select-none">
+                <input type="checkbox" id="noticePhotos" checked onchange="saveDraft()" class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500" />
+                <span class="font-medium text-xs sm:text-sm text-slate-800">需附改善前、中、後照片</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 2：缺失項目勾選與語音填寫 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-md bg-slate-800 text-white text-xs font-bold flex items-center justify-center">2</span>
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">缺失項目與語音說明</h2>
+            <p class="text-[11px] text-slate-500">勾選項目後可語音轉文字，亦可刪除不需要的項目</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="restoreDefaultDefects()" title="恢復預設 13 項缺失清單"
+            class="text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300 transition flex items-center gap-1">
+            <i class="fa-solid fa-rotate-left text-[11px]"></i>
+            <span class="hidden sm:inline">恢復預設</span>
+          </button>
+          <span id="checkedCountBadge" class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+            已選 0 項
+          </span>
+        </div>
+      </div>
+
+      <div class="p-4 space-y-3" id="defectsListContainer">
+        <!-- 由 JS 動態渲染預設 13 項 + 自訂項目 -->
+      </div>
+
+      <div class="px-4 pb-4">
+        <button type="button" onclick="addCustomDefect()"
+          class="w-full py-3 border-2 border-dashed border-slate-300 hover:border-amber-500 text-slate-600 hover:text-amber-700 font-bold text-sm rounded-xl transition flex items-center justify-center gap-2 bg-slate-50/50 hover:bg-amber-50/40">
+          <i class="fa-solid fa-plus-circle"></i>
+          <span>新增自訂缺失項目（對應表單空白欄位）</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 區塊 3：現場拍照與附件照片管理 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-md bg-slate-800 text-white text-xs font-bold flex items-center justify-center">3</span>
+          <div>
+            <h2 class="font-bold text-slate-800 text-base">抽查驗缺失照片（附件一～四）</h2>
+            <p class="text-[11px] text-slate-500">支援直接開啟相機拍照，自動調整圖片比例</p>
+          </div>
+        </div>
+        <button type="button" onclick="addAttachment()"
+          class="text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+          <i class="fa-solid fa-plus"></i>
+          <span>新增附件</span>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4" id="attachmentsContainer">
+        <!-- 由 JS 動態渲染附件一至附件四 -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 底部固定懸浮操作列 -->
+  <footer class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+      <button type="button" id="exportWordBtn" onclick="generateWordDocument()"
+        class="flex-1 py-3.5 px-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 hover:from-amber-700 hover:to-amber-600 text-white font-bold text-base rounded-xl shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2.5">
+        <i class="fa-solid fa-file-word text-xl text-amber-400"></i>
+        <span>產生並下載 Word 缺失改善通知單 (.docx)</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    // ==========================================
+    // 1. 狀態與預設資料結構
+    // ==========================================
+    const STORAGE_KEY = 'starlux_inspection_draft_v1';
+    const LAST_DOC_NUM_KEY = 'starlux_last_doc_number_v1';
+    const INSPECTORS_LIST_KEY = 'starlux_inspectors_list_v1';
+
+    const DEFAULT_INSPECTORS = [
+      '李成祿',
+      '黃建富',
+      '林珂森',
+      '卓峻緯',
+      '江宗衡',
+      '顏思倩',
+      '周浚亨'
+    ];
+
+    // 原始 Word 表格預設的 13 個缺失項目（依序對應左欄與右欄）
+    const DEFAULT_DEFECT_NAMES = [
+      '人員管制與防護',
+      '氣體與化學品',
+      '墜落防護',
+      '作業主管在場',
+      '施工架作業',
+      '環境與交管引導',
+      '合梯與上下設備',
+      'FOD相關缺失',
+      '感電防護',
+      '倒塌／崩塌',
+      '電氣與電線管理',
+      '吊掛與機械作業',
+      '穿刺與物料危害'
+    ];
+
+    let defects = [];
+    let attachments = [];
+    let inspectorsList = [];
+    let lastValidInspector = '';
+
+    // 顯示 Toast 提示訊息（不中斷操作）
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const colorMap = {
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+        warning: 'bg-amber-900 text-amber-50 border-amber-700',
+        error: 'bg-rose-900 text-rose-50 border-rose-700',
+        info: 'bg-slate-900 text-slate-50 border-slate-700'
+      };
+      const iconMap = {
+        success: 'fa-circle-check text-emerald-400',
+        warning: 'fa-triangle-exclamation text-amber-400',
+        error: 'fa-circle-xmark text-rose-400',
+        info: 'fa-circle-info text-sky-400'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2.5 transition-all duration-300 ${colorMap[type] || colorMap.info}`;
+      toast.innerHTML = `<i class="fa-solid ${iconMap[type] || iconMap.info} text-base shrink-0"></i><span>${escapeHtml(message)}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    // 讀取與儲存監造人員名單
+    function loadInspectorsList() {
+      try {
+        const raw = localStorage.getItem(INSPECTORS_LIST_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            inspectorsList = parsed;
+            return;
+          }
+        }
+      } catch (e) {}
+      inspectorsList = [...DEFAULT_INSPECTORS];
+    }
+
+    function saveInspectorsList() {
+      try {
+        localStorage.setItem(INSPECTORS_LIST_KEY, JSON.stringify(inspectorsList));
+      } catch (e) {}
+    }
+
+    // 渲染監造人員下拉選單
+    function renderInspectorSelect(selectedName = null) {
+      const selectEl = document.getElementById('inspectorSelect');
+      if (!selectEl) return;
+
+      const currentVal = selectedName !== null ? selectedName : selectEl.value;
+      let optionsHtml = `<option value="">-- 請選擇抽查人員 --</option>`;
+      inspectorsList.forEach(name => {
+        const isSelected = name === currentVal ? 'selected' : '';
+        optionsHtml += `<option value="${escapeHtml(name)}" ${isSelected}>${escapeHtml(name)}</option>`;
+      });
+      optionsHtml += `<option value="__ADD_NEW__">➕ 手動新增人員...</option>`;
+
+      selectEl.innerHTML = optionsHtml;
+      if (currentVal && inspectorsList.includes(currentVal)) {
+        selectEl.value = currentVal;
+        lastValidInspector = currentVal;
+      } else if (!currentVal) {
+        selectEl.value = '';
+        lastValidInspector = '';
+      }
+    }
+
+    // 下拉選單切換事件
+    function onInspectorSelectChange() {
+      const selectEl = document.getElementById('inspectorSelect');
+      const customBox = document.getElementById('customInspectorBox');
+      if (selectEl.value === '__ADD_NEW__') {
+        customBox.classList.remove('hidden');
+        const inputEl = document.getElementById('newInspectorInput');
+        inputEl.value = '';
+        inputEl.focus();
+      } else {
+        customBox.classList.add('hidden');
+        lastValidInspector = selectEl.value;
+        saveDraft();
+      }
+    }
+
+    // 確認新增人員到下拉選單
+    function confirmAddInspector() {
+      const inputEl = document.getElementById('newInspectorInput');
+      const newName = (inputEl.value || '').trim();
+      if (!newName) {
+        showToast('請輸入要新增的人員姓名', 'warning');
+        inputEl.focus();
+        return;
+      }
+      if (!inspectorsList.includes(newName)) {
+        inspectorsList.push(newName);
+        saveInspectorsList();
+      }
+      document.getElementById('customInspectorBox').classList.add('hidden');
+      renderInspectorSelect(newName);
+      saveDraft();
+      showToast(`已新增並選用「${newName}」`, 'success');
+    }
+
+    // 取消手動新增人員
+    function cancelAddInspector() {
+      document.getElementById('customInspectorBox').classList.add('hidden');
+      renderInspectorSelect(lastValidInspector);
+    }
+
+    // 刪除目前選取的人員選項
+    function deleteSelectedInspector() {
+      const selectEl = document.getElementById('inspectorSelect');
+      const targetName = selectEl.value;
+      if (!targetName || targetName === '__ADD_NEW__') {
+        showToast('請先在下拉選單選擇要刪除的人員', 'warning');
+        return;
+      }
+      const idx = inspectorsList.indexOf(targetName);
+      if (idx !== -1) {
+        inspectorsList.splice(idx, 1);
+        saveInspectorsList();
+        renderInspectorSelect('');
+        saveDraft();
+        showToast(`已從清單移除「${targetName}」`, 'info');
+      }
+    }
+
+    // 取得今日 YYYY-MM-DD
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // 智慧流水號遞增（支援 A-001 -> A-002、NC-015 -> NC-016、2026-009 -> 2026-010）
+    function incrementDocNumberStr(numStr) {
+      if (!numStr || !numStr.trim()) return 'A-001';
+      const trimmed = numStr.trim();
+      const match = trimmed.match(/^(.*?)(\d+)$/);
+      if (match) {
+        const prefix = match[1];
+        const digits = match[2];
+        const nextVal = String(parseInt(digits, 10) + 1).padStart(digits.length, '0');
+        return prefix + nextVal;
+      }
+      return trimmed + '-001';
+    }
+
+    // 讀取獨立儲存的上一次通知單編號
+    function getLastSavedDocNumber() {
+      try {
+        return localStorage.getItem(LAST_DOC_NUM_KEY) || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    // 更新並記憶最新使用的通知單編號
+    function saveLastDocNumber(docNum) {
+      if (!docNum || !docNum.trim()) return;
+      try {
+        localStorage.setItem(LAST_DOC_NUM_KEY, docNum.trim());
+        updateLastDocNumberBadge();
+      } catch (e) {}
+    }
+
+    // 更新畫面上的「上次紀錄」小標籤
+    function updateLastDocNumberBadge() {
+      const lastNum = getLastSavedDocNumber();
+      const displayEl = document.getElementById('lastDocNumberDisplay');
+      if (displayEl) {
+        displayEl.textContent = lastNum || '無（預設 A-001）';
+      }
+    }
+
+    // 手動點擊「+1 跳號」按鈕
+    function incrementCurrentDocNumber() {
+      const inputEl = document.getElementById('docNumber');
+      const nextNum = incrementDocNumberStr(inputEl.value);
+      inputEl.value = nextNum;
+      saveDraft();
+      showToast(`編號已跳號為 ${nextNum}`, 'info');
+    }
+
+    // 點擊「上次紀錄」標籤帶回上次編號（方便補單或重新計算）
+    function applyLastDocRecord() {
+      const lastNum = getLastSavedDocNumber();
+      if (!lastNum) {
+        showToast('目前尚無歷史編號紀錄', 'info');
+        return;
+      }
+      document.getElementById('docNumber').value = lastNum;
+      saveDraft();
+      showToast(`已帶入上次紀錄編號：${lastNum}`, 'info');
+    }
+
+    // 數字轉中文大寫（附件一、附件二...）
+    function numberToChinese(num) {
+      const chars = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+      if (num <= 10) return chars[num];
+      if (num < 20) return '十' + (num % 10 === 0 ? '' : chars[num % 10]);
+      const tens = Math.floor(num / 10);
+      const ones = num % 10;
+      return chars[tens] + '十' + (ones === 0 ? '' : chars[ones]);
+    }
+
+    // 格式化日期輸出
+    function formatDateOutput(isoStr) {
+      if (!isoStr) return '　　年　月　日';
+      const parts = isoStr.split('-');
+      if (parts.length !== 3) return isoStr;
+      const y = parseInt(parts[0], 10);
+      const m = parts[1];
+      const d = parts[2];
+      const fmt = document.getElementById('dateFormat')?.value || 'roc';
+      const rocYear = y - 1911;
+
+      if (fmt === 'roc') {
+        return `${rocYear}年${m}月${d}日`;
+      } else if (fmt === 'rocSlash') {
+        return `${rocYear}/${m}/${d}`;
+      } else {
+        return `${y}-${m}-${d}`;
+      }
+    }
+
+    // 逃脫 HTML 特殊字元
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // 全部設為今日日期
+    function setTodayAllDates() {
+      const today = getTodayISO();
+      document.getElementById('notifyDate').value = today;
+      document.getElementById('inspectDate').value = today;
+      attachments.forEach(att => {
+        att.date = today;
+      });
+      renderAttachments();
+      saveDraft();
+      showToast('已將所有日期設為今日', 'success');
+    }
+
+    // 抽查日期變更時同步更新附件日期
+    function onInspectDateChange() {
+      const newDate = document.getElementById('inspectDate').value;
+      if (newDate) {
+        attachments.forEach(att => {
+          att.date = newDate;
+        });
+        renderAttachments();
+      }
+      saveDraft();
+    }
+
+    // 初始化預設資料（若有上次紀錄編號，自動 +1 帶入）
+    function initDefaultState(customNextDocNum = null) {
+      const today = getTodayISO();
+      const lastSavedNum = getLastSavedDocNumber();
+      const initialDocNum = customNextDocNum || (lastSavedNum ? incrementDocNumberStr(lastSavedNum) : 'A-001');
+
+      document.getElementById('docNumber').value = initialDocNum;
+      document.getElementById('dateFormat').value = 'roc';
+      if (document.getElementById('wordTableScale')) document.getElementById('wordTableScale').value = 'normal';
+      if (document.getElementById('wordFontSize')) document.getElementById('wordFontSize').value = '22';
+      if (document.getElementById('wordPhotoSize')) document.getElementById('wordPhotoSize').value = '340';
+      document.getElementById('notifyDate').value = today;
+      document.getElementById('inspectDate').value = today;
+      document.getElementById('location').value = '飛機修護棚廠(備發棟)增建工程';
+      document.getElementById('customInspectorBox').classList.add('hidden');
+      renderInspectorSelect('');
+      document.getElementById('catQuality').checked = false;
+      document.getElementById('catSafety').checked = false;
+      document.getElementById('notice5Days').checked = true;
+      document.getElementById('noticeImmediate').checked = false;
+      document.getElementById('noticePhotos').checked = true;
+
+      updateLastDocNumberBadge();
+
+      defects = DEFAULT_DEFECT_NAMES.map((name, idx) => ({
+        id: 'def_' + idx,
+        name: name,
+        isCustom: false,
+        checked: false,
+        note: ''
+      }));
+
+      attachments = [1, 2, 3, 4].map(num => ({
+        id: 'att_' + num,
+        date: today,
+        location: '',
+        description: '',
+        imageDataUrl: null,
+        imageWidth: 0,
+        imageHeight: 0
+      }));
+    }
+
+    // ==========================================
+    // 2. UI 渲染函式
+    // ==========================================
+    function renderDefects() {
+      const container = document.getElementById('defectsListContainer');
+      if (!container) return;
+
+      if (defects.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500 text-xs sm:text-sm">
+            目前清單已清空，請點擊下方「新增自訂缺失項目」或點擊右上角「恢復預設」。
+          </div>
+        `;
+        updateCheckedCount();
+        return;
+      }
+
+      container.innerHTML = defects.map((item, idx) => {
+        const inputId = `defect_note_${idx}`;
+        const labelText = item.isCustom
+          ? `<input type="text" value="${escapeHtml(item.name)}" placeholder="輸入自訂缺失名稱..."
+              oninput="updateCustomDefectName(${idx}, this.value)"
+              class="font-bold text-sm text-slate-800 bg-amber-50/70 border-b border-amber-400 px-1.5 py-0.5 rounded focus:outline-none w-40 sm:w-48" />`
+          : `<span class="font-bold text-sm text-slate-800">${escapeHtml(item.name)}</span>`;
+
+        return `
+          <div class="p-3 rounded-xl border transition ${item.checked ? 'border-amber-400 bg-amber-50/30 shadow-xs' : 'border-slate-200 bg-white'}">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <label class="flex items-center gap-2.5 cursor-pointer select-none flex-1">
+                <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleDefect(${idx}, this.checked)"
+                  class="w-5 h-5 rounded text-amber-600 focus:ring-amber-500 cursor-pointer" />
+                ${labelText}
+              </label>
+              <button type="button" onclick="removeDefect(${idx})" class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition flex items-center gap-1" title="刪除此缺失項目">
+                <i class="fa-solid fa-trash-can"></i>
+                <span class="hidden sm:inline text-[11px]">刪除</span>
+              </button>
+            </div>
+            <div class="flex gap-2 pl-7">
+              <input type="text" id="${inputId}" value="${escapeHtml(item.note)}"
+                placeholder="輸入缺失位置或詳細說明（或點右側麥克風語音輸入）"
+                oninput="updateDefectNote(${idx}, this.value)"
+                class="flex-1 min-w-0 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none" />
+              <button type="button" onclick="startSpeech('${inputId}', '${escapeHtml(item.name || '自訂缺失')}', ${idx})"
+                title="語音輸入缺失說明"
+                class="px-3 py-2 bg-slate-100 hover:bg-amber-100 active:bg-amber-200 text-slate-700 hover:text-amber-800 rounded-lg border border-slate-300 transition shrink-0 flex items-center justify-center">
+                <i class="fa-solid fa-microphone"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateCheckedCount();
+    }
+
+    function updateCheckedCount() {
+      const count = defects.filter(d => d.checked).length;
+      const badge = document.getElementById('checkedCountBadge');
+      if (badge) {
+        badge.textContent = `已選 ${count} 項`;
+      }
+    }
+
+    function toggleDefect(idx, isChecked) {
+      if (defects[idx]) {
+        defects[idx].checked = isChecked;
+        renderDefects();
+        saveDraft();
+      }
+    }
+
+    function updateDefectNote(idx, val) {
+      if (defects[idx]) {
+        defects[idx].note = val;
+        if (val.trim() && !defects[idx].checked) {
+          defects[idx].checked = true;
+          renderDefects();
+        }
+        saveDraft();
+      }
+    }
+
+    function updateCustomDefectName(idx, val) {
+      if (defects[idx]) {
+        defects[idx].name = val;
+        saveDraft();
+      }
+    }
+
+    function addCustomDefect() {
+      defects.push({
+        id: 'def_custom_' + Date.now(),
+        name: '',
+        isCustom: true,
+        checked: true,
+        note: ''
+      });
+      renderDefects();
+      saveDraft();
+      showToast('已新增自訂缺失項目', 'info');
+    }
+
+    function removeDefect(idx) {
+      const removed = defects[idx];
+      const name = removed && removed.name ? removed.name : '自訂缺失項目';
+      defects.splice(idx, 1);
+      renderDefects();
+      saveDraft();
+      showToast(`已刪除「${name}」`, 'info');
+    }
+
+    function restoreDefaultDefects() {
+      defects = DEFAULT_DEFECT_NAMES.map((name, idx) => ({
+        id: 'def_' + idx,
+        name: name,
+        isCustom: false,
+        checked: false,
+        note: ''
+      }));
+      renderDefects();
+      saveDraft();
+      showToast('已恢復預設 13 項缺失清單', 'success');
+    }
+
+    // 渲染附件照片區塊
+    function renderAttachments() {
+      const container = document.getElementById('attachmentsContainer');
+      if (!container) return;
+
+      container.innerHTML = attachments.map((att, idx) => {
+        const titleCn = `附件${numberToChinese(idx + 1)}`;
+        const descInputId = `att_desc_${idx}`;
+        const locInputId = `att_loc_${idx}`;
+
+        return `
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                <span class="px-2.5 py-0.5 bg-slate-800 text-white text-xs rounded-md">${titleCn}</span>
+                <span class="text-xs text-slate-500">抽查驗缺失照片</span>
+              </span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="fillCheckedDefectsToAtt(${idx})"
+                  class="text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition">
+                  <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>帶入已勾選缺失
+                </button>
+                ${attachments.length > 1 ? `
+                  <button type="button" onclick="removeAttachment(${idx})"
+                    class="text-xs text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50 transition" title="刪除此附件">
+                    <i class="fa-solid fa-trash-can"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- 照片預覽與上傳按鈕 -->
+            <div class="relative">
+              ${att.imageDataUrl ? `
+                <div class="relative rounded-xl overflow-hidden border border-slate-300 bg-slate-900 flex items-center justify-center max-h-64">
+                  <img src="${att.imageDataUrl}" alt="${titleCn}" class="max-h-64 w-auto object-contain" />
+                  <button type="button" onclick="clearAttachmentPhoto(${idx})"
+                    class="absolute top-2 right-2 w-8 h-8 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white shadow-md flex items-center justify-center transition" title="移除照片">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+              ` : `
+                <div class="grid grid-cols-2 gap-2.5">
+                  <label class="flex flex-col items-center justify-center py-5 px-3 bg-white hover:bg-amber-50/60 border-2 border-dashed border-slate-300 hover:border-amber-500 rounded-xl cursor-pointer transition text-center">
+                    <i class="fa-solid fa-camera text-2xl text-amber-600 mb-1.5"></i>
+                    <span class="text-xs font-bold text-slate-700">現場直接拍照</span>
+                    <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(${idx}, this)" />
+                  </label>
+                  <label class="flex flex-col items-center justify-center py-5 px-3 bg-white hover:bg-slate-100 border-2 border-dashed border-slate-300 hover:border-slate-400 rounded-xl cursor-pointer transition text-center">
+                    <i class="fa-regular fa-images text-2xl text-slate-500 mb-1.5"></i>
+                    <span class="text-xs font-bold text-slate-700">從相簿選擇</span>
+                    <input type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(${idx}, this)" />
+                  </label>
+                </div>
+              `}
+            </div>
+
+            <!-- 日期、地點、說明 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">日期</label>
+                <input type="date" value="${escapeHtml(att.date)}"
+                  oninput="updateAttachmentField(${idx}, 'date', this.value)"
+                  class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">地點</label>
+                <div class="flex gap-1.5">
+                  <input type="text" id="${locInputId}" value="${escapeHtml(att.location)}" placeholder="例如：1F 東側柱位"
+                    oninput="updateAttachmentField(${idx}, 'location', this.value)"
+                    class="flex-1 min-w-0 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none" />
+                  <button type="button" onclick="startSpeech('${locInputId}', '${titleCn}地點', null, ${idx}, 'location')"
+                    class="px-2.5 py-2 bg-white hover:bg-amber-100 text-slate-600 rounded-lg border border-slate-300 transition shrink-0">
+                    <i class="fa-solid fa-microphone text-xs"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">缺失說明</label>
+              <div class="flex gap-1.5">
+                <input type="text" id="${descInputId}" value="${escapeHtml(att.description)}" placeholder="輸入或語音口述照片缺失說明..."
+                  oninput="updateAttachmentField(${idx}, 'description', this.value)"
+                  class="flex-1 min-w-0 px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none" />
+                <button type="button" onclick="startSpeech('${descInputId}', '${titleCn}缺失說明', null, ${idx}, 'description')"
+                  class="px-3 py-2 bg-white hover:bg-amber-100 text-slate-600 rounded-lg border border-slate-300 transition shrink-0">
+                  <i class="fa-solid fa-microphone text-xs"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 新增附件區塊
+    function addAttachment() {
+      const inspectDate = document.getElementById('inspectDate')?.value || getTodayISO();
+      attachments.push({
+        id: 'att_' + Date.now(),
+        date: inspectDate,
+        location: '',
+        description: '',
+        imageDataUrl: null,
+        imageWidth: 0,
+        imageHeight: 0
+      });
+      renderAttachments();
+      saveDraft();
+      showToast(`已新增附件${numberToChinese(attachments.length)}`, 'info');
+    }
+
+    // 刪除指定附件區塊
+    function removeAttachment(idx) {
+      if (attachments.length <= 1) {
+        showToast('至少需保留一個附件欄位', 'warning');
+        return;
+      }
+      attachments.splice(idx, 1);
+      renderAttachments();
+      saveDraft();
+      showToast('已刪除該附件欄位', 'info');
+    }
+
+    // 更新附件文字欄位
+    function updateAttachmentField(idx, field, value) {
+      if (attachments[idx]) {
+        attachments[idx][field] = value;
+        saveDraft();
+      }
+    }
+
+    // 一鍵將上方已勾選的缺失帶入照片說明
+    function fillCheckedDefectsToAtt(idx) {
+      const checkedItems = defects.filter(d => d.checked);
+      if (checkedItems.length === 0) {
+        showToast('上方尚未勾選任何缺失項目', 'warning');
+        return;
+      }
+      const summary = checkedItems
+        .map(d => {
+          const title = d.name || '自訂缺失';
+          return d.note ? `${title}（${d.note}）` : title;
+        })
+        .join('；');
+
+      attachments[idx].description = summary;
+      renderAttachments();
+      saveDraft();
+      showToast('已帶入勾選的缺失說明', 'success');
+    }
+
+    // 處理拍照或選圖並自動壓縮縮放
+    function handlePhotoUpload(idx, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const maxDim = 1280;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+
+          attachments[idx].imageDataUrl = compressedDataUrl;
+          attachments[idx].imageWidth = w;
+          attachments[idx].imageHeight = h;
+          renderAttachments();
+          saveDraft();
+          showToast(`附件${numberToChinese(idx + 1)}照片已載入`, 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearAttachmentPhoto(idx) {
+      if (attachments[idx]) {
+        attachments[idx].imageDataUrl = null;
+        attachments[idx].imageWidth = 0;
+        attachments[idx].imageHeight = 0;
+        renderAttachments();
+        saveDraft();
+      }
+    }
+
+    // ==========================================
+    // 3. 語音辨識功能 (Web Speech API)
+    // ==========================================
+    let recognition = null;
+    let currentSpeechContext = null;
+
+    function startSpeech(targetInputId, label, defectIdx = null, attIdx = null, attField = null) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('您的瀏覽器不支援語音辨識，建議使用 Chrome 或 Safari', 'warning');
+        return;
+      }
+
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      currentSpeechContext = { targetInputId, defectIdx, attIdx, attField, finalTranscript: '' };
+      document.getElementById('speechTargetLabel').textContent = `正在輸入：「${label}」`;
+      document.getElementById('speechInterimText').textContent = '（請開始說話...）';
+      document.getElementById('speechModal').classList.remove('hidden');
+
+      recognition = new SpeechRecognition();
+      recognition.lang = 'zh-TW';
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      recognition.onresult = function (event) {
+        let interim = '';
+        let finalStr = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalStr += transcript;
+          } else {
+            interim += transcript;
+          }
+        }
+        currentSpeechContext.finalTranscript = finalStr || interim;
+        document.getElementById('speechInterimText').textContent = (finalStr + interim) || '（正在聆聽...）';
+      };
+
+      recognition.onerror = function (event) {
+        console.warn('語音辨識錯誤:', event.error);
+        if (event.error === 'not-allowed') {
+          showToast('請允許瀏覽器使用麥克風權限', 'warning');
+        }
+        stopSpeechRecognition(false);
+      };
+
+      try {
+        recognition.start();
+      } catch (e) {
+        stopSpeechRecognition(false);
+      }
+    }
+
+    function stopSpeechRecognition(applyText = true) {
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+        recognition = null;
+      }
+      document.getElementById('speechModal').classList.add('hidden');
+
+      if (applyText && currentSpeechContext) {
+        const text = (currentSpeechContext.finalTranscript || document.getElementById('speechInterimText').textContent || '').trim();
+        if (text && text !== '（請開始說話...）' && text !== '（正在聆聽...）') {
+          const el = document.getElementById(currentSpeechContext.targetInputId);
+          if (el) {
+            const existing = el.value.trim();
+            const merged = existing ? `${existing}，${text}` : text;
+            el.value = merged;
+
+            if (currentSpeechContext.defectIdx !== null) {
+              updateDefectNote(currentSpeechContext.defectIdx, merged);
+            } else if (currentSpeechContext.attIdx !== null && currentSpeechContext.attField) {
+              updateAttachmentField(currentSpeechContext.attIdx, currentSpeechContext.attField, merged);
+            } else {
+              saveDraft();
+            }
+            showToast('語音文字已填入', 'success');
+          }
+        }
+      }
+      currentSpeechContext = null;
+    }
+
+    // ==========================================
+    // 4. 草稿自動暫存與讀取
+    // ==========================================
+    function saveDraft() {
+      try {
+        const selectVal = document.getElementById('inspectorSelect').value;
+        const inspectorVal = selectVal === '__ADD_NEW__' ? lastValidInspector : selectVal;
+        const state = {
+          docNumber: document.getElementById('docNumber').value,
+          dateFormat: document.getElementById('dateFormat').value,
+          wordTableScale: document.getElementById('wordTableScale')?.value || 'normal',
+          wordFontSize: document.getElementById('wordFontSize')?.value || '22',
+          wordPhotoSize: document.getElementById('wordPhotoSize')?.value || '340',
+          notifyDate: document.getElementById('notifyDate').value,
+          inspectDate: document.getElementById('inspectDate').value,
+          location: document.getElementById('location').value,
+          inspectorName: inspectorVal,
+          catQuality: document.getElementById('catQuality').checked,
+          catSafety: document.getElementById('catSafety').checked,
+          notice5Days: document.getElementById('notice5Days').checked,
+          noticeImmediate: document.getElementById('noticeImmediate').checked,
+          noticePhotos: document.getElementById('noticePhotos').checked,
+          defects: defects,
+          attachments: attachments
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const statusEl = document.getElementById('saveStatus');
+        if (statusEl) {
+          statusEl.classList.remove('hidden');
+          statusEl.classList.add('inline-flex');
+        }
+      } catch (e) {
+        console.warn('暫存失敗（可能照片過大超過 localStorage 限制）:', e);
+      }
+    }
+
+    function loadDraft() {
+      loadInspectorsList();
+      updateLastDocNumberBadge();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          initDefaultState();
+          return;
+        }
+        const state = JSON.parse(raw);
+        const lastSavedNum = getLastSavedDocNumber();
+        const fallbackDocNum = lastSavedNum ? incrementDocNumberStr(lastSavedNum) : 'A-001';
+
+        document.getElementById('docNumber').value = state.docNumber || fallbackDocNum;
+        document.getElementById('dateFormat').value = state.dateFormat || 'roc';
+        if (document.getElementById('wordTableScale')) document.getElementById('wordTableScale').value = state.wordTableScale || 'normal';
+        if (document.getElementById('wordFontSize')) document.getElementById('wordFontSize').value = state.wordFontSize || '22';
+        if (document.getElementById('wordPhotoSize')) document.getElementById('wordPhotoSize').value = state.wordPhotoSize || '340';
+        document.getElementById('notifyDate').value = state.notifyDate || getTodayISO();
+        document.getElementById('inspectDate').value = state.inspectDate || getTodayISO();
+        document.getElementById('location').value = state.location || '飛機修護棚廠(備發棟)增建工程';
+
+        const savedInspector = state.inspectorName || '';
+        if (savedInspector && !inspectorsList.includes(savedInspector)) {
+          inspectorsList.push(savedInspector);
+          saveInspectorsList();
+        }
+        renderInspectorSelect(savedInspector);
+
+        document.getElementById('catQuality').checked = !!state.catQuality;
+        document.getElementById('catSafety').checked = !!state.catSafety;
+        document.getElementById('notice5Days').checked = state.notice5Days !== undefined ? state.notice5Days : true;
+        document.getElementById('noticeImmediate').checked = !!state.noticeImmediate;
+        document.getElementById('noticePhotos').checked = state.noticePhotos !== undefined ? state.noticePhotos : true;
+
+        if (Array.isArray(state.defects)) {
+          defects = state.defects;
+        }
+        if (Array.isArray(state.attachments) && state.attachments.length > 0) {
+          attachments = state.attachments;
+        }
+      } catch (e) {
+        initDefaultState();
+      }
+    }
+
+    function confirmReset() {
+      const currentDocNum = document.getElementById('docNumber').value.trim();
+      const baseNum = currentDocNum || getLastSavedDocNumber() || 'A-000';
+      const nextPreview = incrementDocNumberStr(baseNum);
+      document.getElementById('nextDocNumberPreview').textContent = nextPreview;
+      document.getElementById('resetConfirmModal').classList.remove('hidden');
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetConfirmModal').classList.add('hidden');
+    }
+
+    function executeReset() {
+      const currentDocNum = document.getElementById('docNumber').value.trim();
+      if (currentDocNum) {
+        saveLastDocNumber(currentDocNum);
+      }
+      const nextNum = incrementDocNumberStr(currentDocNum || getLastSavedDocNumber());
+
+      localStorage.removeItem(STORAGE_KEY);
+      initDefaultState(nextNum);
+      saveDraft();
+      renderDefects();
+      renderAttachments();
+      closeResetModal();
+      showToast(`已開立新單，編號自動延續為 ${nextNum}`, 'success');
+    }
+
+    // ==========================================
+    // 5. 產生並下載 Word (.docx) 檔案
+    // ==========================================
+    function dataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(',')[1];
+      const binaryString = atob(base64);
+      const len = binaryString.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    // 計算視覺寬度並補齊全形底線，讓雙欄缺失在 Word 中垂直對齊
+    function formatVisualLineItem(item, maxVisualUnits = 24) {
+      const box = item.checked ? '■' : '□';
+      const title = item.name || '　　　　　';
+      const noteText = (item.note || '').trim();
+      const prefix = `${box}${title}：`;
+
+      let units = 0;
+      for (const ch of prefix) {
+        units += ch.charCodeAt(0) <= 0x00ff ? 1 : 2;
+      }
+
+      if (noteText) {
+        return `${prefix}${noteText}`;
+      }
+      const remainingUnits = Math.max(4, maxVisualUnits - units);
+      const underlineCount = Math.max(2, Math.floor(remainingUnits / 2));
+      return `${prefix}${'＿'.repeat(underlineCount)}`;
+    }
+
+    async function generateWordDocument() {
+      if (!window.docx) {
+        showToast('Word 元件載入中，請稍候再試', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('exportWordBtn');
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-xl"></i><span>正在產生 Word 檔案...</span>`;
+
+      try {
+        const {
+          Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+          WidthType, AlignmentType, BorderStyle, VerticalAlign, ImageRun, PageBreak, TableLayoutType, HeightRule
+        } = window.docx;
+
+        const docNumber = document.getElementById('docNumber').value.trim() || 'A-001';
+        const notifyDateStr = formatDateOutput(document.getElementById('notifyDate').value);
+        const inspectDateStr = formatDateOutput(document.getElementById('inspectDate').value);
+        const locationStr = document.getElementById('location').value.trim() || '飛機修護棚廠(備發棟)增建工程';
+        const selectInspectorVal = document.getElementById('inspectorSelect').value;
+        const inspectorName = (selectInspectorVal === '__ADD_NEW__' ? lastValidInspector : selectInspectorVal).trim();
+
+        const catQuality = document.getElementById('catQuality').checked;
+        const catSafety = document.getElementById('catSafety').checked;
+        const notice5Days = document.getElementById('notice5Days').checked;
+        const noticeImmediate = document.getElementById('noticeImmediate').checked;
+        const noticePhotos = document.getElementById('noticePhotos').checked;
+
+        // 讀取使用者設定的 Word 表格版面與尺寸參數
+        const tableScale = document.getElementById('wordTableScale')?.value || 'normal';
+        const baseFontSize = parseInt(document.getElementById('wordFontSize')?.value || '22', 10);
+        const photoMaxH = parseInt(document.getElementById('wordPhotoSize')?.value || '340', 10);
+
+        // 依版面比例設定頁邊距與行高（1 cm = 567 twips, 9 cm = 5103 twips）
+        const pageMarginTwips = tableScale === 'compact' ? 567 : 720; // 上下左右邊距
+        const totalTableWidth = 11906 - pageMarginTwips * 2; // A4 寬 11906 twips
+        const colW1 = Math.round(totalTableWidth * 0.18);
+        const colW2 = Math.round(totalTableWidth * 0.32);
+        const colW3 = Math.round(totalTableWidth * 0.25);
+        const colW4 = totalTableWidth - colW1 - colW2 - colW3;
+
+        const remarkHeightTwips = tableScale === 'spacious' ? 1650 : (tableScale === 'compact' ? 950 : 1250);
+        const confirmHeightTwips = tableScale === 'spacious' ? 1500 : (tableScale === 'compact' ? 880 : 1150);
+        const cellPadV = tableScale === 'compact' ? 60 : 90;
+        const cellPadH = 120;
+
+        const thinBorder = {
+          style: BorderStyle.SINGLE,
+          size: 6,
+          color: '333333'
+        };
+        const cellBorders = {
+          top: thinBorder,
+          bottom: thinBorder,
+          left: thinBorder,
+          right: thinBorder
+        };
+
+        const pText = (text, opts = {}) => new Paragraph({
+          alignment: opts.align || AlignmentType.LEFT,
+          spacing: { before: opts.before ?? 20, after: opts.after ?? 20, line: opts.line ?? 240 },
+          children: [
+            new TextRun({
+              text: String(text ?? ''),
+              font: 'DFKai-SB',
+              size: opts.size || baseFontSize,
+              bold: !!opts.bold
+            })
+          ]
+        });
+
+        const makeCell = (children, opts = {}) => new TableCell({
+          width: opts.width ? { size: opts.width, type: WidthType.DXA } : undefined,
+          columnSpan: opts.colSpan || 1,
+          rowSpan: opts.rowSpan || 1,
+          verticalAlign: opts.vAlign || VerticalAlign.CENTER,
+          borders: opts.borders || cellBorders,
+          margins: {
+            top: opts.padTop ?? cellPadV,
+            bottom: opts.padBottom ?? cellPadV,
+            left: opts.padLeft ?? cellPadH,
+            right: opts.padRight ?? cellPadH
+          },
+          children: Array.isArray(children) ? children : [children]
+        });
+
+        // 標題與編號列
+        const titlePara = new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 60 },
+          children: [
+            new TextRun({ text: '陳信樟建築師事務所', font: 'DFKai-SB', size: 28, bold: true })
+          ]
+        });
+
+        const subTitlePara = new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 120 },
+          children: [
+            new TextRun({ text: '工程施工品質缺失改善通知單', font: 'DFKai-SB', size: 32, bold: true })
+          ]
+        });
+
+        const docNumPara = new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          spacing: { before: 0, after: 80 },
+          children: [
+            new TextRun({ text: `編號：${docNumber}`, font: 'DFKai-SB', size: baseFontSize + 2, bold: true })
+          ]
+        });
+
+        // 組合缺失項目雙欄 Paragraphs
+        const defectParagraphs = [];
+        defectParagraphs.push(
+          new Paragraph({
+            spacing: { before: 20, after: 60, line: 240 },
+            children: [
+              new TextRun({ text: '缺失事項：', font: 'DFKai-SB', size: baseFontSize, bold: true }),
+              new TextRun({ text: `${catQuality ? '■' : '□'}施工品質　　${catSafety ? '■' : '□'}勞安缺失`, font: 'DFKai-SB', size: baseFontSize })
+            ]
+          })
+        );
+
+        const maxRows = Math.max(Math.ceil(defects.length / 2), 7);
+        for (let r = 0; r < maxRows; r++) {
+          const leftItem = defects[r * 2];
+          const rightItem = defects[r * 2 + 1];
+
+          const leftStr = leftItem ? formatVisualLineItem(leftItem, 24) : '□　　　　　：＿＿＿＿＿＿';
+          const rightStr = rightItem ? formatVisualLineItem(rightItem, 24) : '□　　　　　：＿＿＿＿＿＿';
+
+          defectParagraphs.push(
+            new Paragraph({
+              spacing: { before: 15, after: 15, line: 230 },
+              children: [
+                new TextRun({ text: leftStr, font: 'DFKai-SB', size: baseFontSize }),
+                new TextRun({ text: '　　', font: 'DFKai-SB', size: baseFontSize }),
+                new TextRun({ text: rightStr, font: 'DFKai-SB', size: baseFontSize })
+              ]
+            })
+          );
+        }
+
+        // 注意事項區塊
+        defectParagraphs.push(
+          new Paragraph({
+            spacing: { before: 80, after: 20, line: 230 },
+            children: [
+              new TextRun({ text: '注意事項：', font: 'DFKai-SB', size: baseFontSize, bold: true }),
+              new TextRun({ text: `${notice5Days ? '■' : '□'}改善期限：限期改善(5天)。　　`, font: 'DFKai-SB', size: baseFontSize }),
+              new TextRun({ text: `${noticePhotos ? '■' : '□'}需附改善前、中、後照片`, font: 'DFKai-SB', size: baseFontSize })
+            ]
+          }),
+          new Paragraph({
+            spacing: { before: 10, after: 20, line: 230 },
+            children: [
+              new TextRun({ text: '　　　　　', font: 'DFKai-SB', size: baseFontSize }),
+              new TextRun({ text: `${noticeImmediate ? '■' : '□'}改善期限：立即改善。`, font: 'DFKai-SB', size: baseFontSize })
+            ]
+          })
+        );
+
+        // 主通知單表格（鎖定固定欄寬與列高）
+        const mainTable = new Table({
+          width: { size: totalTableWidth, type: WidthType.DXA },
+          layout: TableLayoutType.FIXED,
+          rows: [
+            new TableRow({
+              height: { value: 460, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('工程名稱', { bold: true }), { width: colW1 }),
+                makeCell(pText('星宇航空飛機修護棚廠(備發棟)增建工程'), { width: colW2 + colW3 + colW4, colSpan: 3 })
+              ]
+            }),
+            new TableRow({
+              height: { value: 460, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('廠    商', { bold: true }), { width: colW1 }),
+                makeCell(pText('崇偉營造工程股份有限公司'), { width: colW2 }),
+                makeCell(pText('通知日期', { bold: true }), { width: colW3 }),
+                makeCell(pText(notifyDateStr), { width: colW4 })
+              ]
+            }),
+            new TableRow({
+              height: { value: 460, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('施工位置', { bold: true }), { width: colW1 }),
+                makeCell(pText(locationStr), { width: colW2 + colW3 + colW4, colSpan: 3 })
+              ]
+            }),
+            new TableRow({
+              children: [
+                makeCell(defectParagraphs, { width: totalTableWidth, colSpan: 4, vAlign: VerticalAlign.TOP })
+              ]
+            }),
+            new TableRow({
+              height: { value: 480, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('抽查日期', { bold: true }), { width: colW1 }),
+                makeCell(pText(inspectDateStr), { width: colW2 }),
+                makeCell(pText('監造單位抽查人員', { bold: true }), { width: colW3 }),
+                makeCell(pText(inspectorName), { width: colW4 })
+              ]
+            }),
+            new TableRow({
+              height: { value: remarkHeightTwips, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(
+                  [
+                    pText('改善情形說明：', { bold: true, before: 0, after: 40 }),
+                    pText('　', { before: 40, after: 40 })
+                  ],
+                  { width: totalTableWidth, colSpan: 4, vAlign: VerticalAlign.TOP }
+                )
+              ]
+            }),
+            new TableRow({
+              height: { value: 480, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('回覆日期', { bold: true }), { width: colW1 }),
+                makeCell(pText('　'), { width: colW2 }),
+                makeCell(pText('品管人員：', { bold: true }), { width: colW3 }),
+                makeCell(pText('工地主任：', { bold: true }), { width: colW4 })
+              ]
+            }),
+            new TableRow({
+              height: { value: confirmHeightTwips, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(
+                  [
+                    pText('改善結果確認：　□改善完成　　□未完成改善', { bold: true, before: 0, after: 60 }),
+                    pText('未完成改善情形：', { bold: true, before: 20, after: 20 })
+                  ],
+                  { width: totalTableWidth, colSpan: 4, vAlign: VerticalAlign.TOP }
+                )
+              ]
+            }),
+            new TableRow({
+              height: { value: 480, rule: HeightRule.AT_LEAST },
+              children: [
+                makeCell(pText('複查日期', { bold: true }), { width: colW1 }),
+                makeCell(pText('　'), { width: colW2 }),
+                makeCell(pText('監造單位抽查人員', { bold: true }), { width: colW3 }),
+                makeCell(pText('　'), { width: colW4 })
+              ]
+            })
+          ]
+        });
+
+        // 組合附件頁面（若選大圖則每頁 1 張，否則每頁固定 2 個照片框，且照片框高度鎖定 9cm = 5103 twips）
+        const perPageCount = photoMaxH >= 380 ? 1 : 2;
+        const photoBoxHeightTwips = photoMaxH === 340 ? 5103 : Math.round(photoMaxH * 15);
+        const photoChildren = [];
+
+        attachments.forEach((att, idx) => {
+          const titleCn = `附件${numberToChinese(idx + 1)}`;
+          const attDateStr = formatDateOutput(att.date);
+          const attLocStr = (att.location || '').trim() || locationStr;
+          const attDescStr = (att.description || '').trim();
+
+          if (idx % perPageCount === 0) {
+            photoChildren.push(new Paragraph({ children: [new PageBreak()] }));
+            photoChildren.push(
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 0, after: 40 },
+                children: [
+                  new TextRun({ text: '星宇航空飛機修護棚廠(備發棟)增建工程', font: 'DFKai-SB', size: 26, bold: true })
+                ]
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 0, after: 100 },
+                children: [
+                  new TextRun({ text: '抽查驗缺失照片', font: 'DFKai-SB', size: 28, bold: true })
+                ]
+              })
+            );
+          } else {
+            photoChildren.push(
+              new Paragraph({
+                spacing: { before: 120, after: 40 },
+                children: [new TextRun({ text: '', font: 'DFKai-SB', size: baseFontSize })]
+              })
+            );
+          }
+
+          photoChildren.push(
+            new Paragraph({
+              spacing: { before: 40, after: 40 },
+              children: [
+                new TextRun({ text: `${titleCn}:`, font: 'DFKai-SB', size: baseFontSize + 2, bold: true })
+              ]
+            })
+          );
+
+          let imageCellChildren = [pText('（未附照片）', { align: AlignmentType.CENTER })];
+          if (att.imageDataUrl) {
+            const imgBytes = dataUrlToUint8Array(att.imageDataUrl);
+            const maxW = 540;
+            // 9cm 約 340px，預留上下邊距空間後限制最大高度，確保不撐高 9cm 照片框
+            const maxH = photoMaxH === 340 ? 315 : (photoMaxH - 16);
+            let drawW = att.imageWidth || 400;
+            let drawH = att.imageHeight || 300;
+
+            const ratio = Math.min(maxW / drawW, maxH / drawH, 1);
+            drawW = Math.max(1, Math.round(drawW * ratio));
+            drawH = Math.max(1, Math.round(drawH * ratio));
+
+            imageCellChildren = [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 0, after: 0 },
+                children: [
+                  new ImageRun({
+                    data: imgBytes,
+                    transformation: { width: drawW, height: drawH }
+                  })
+                ]
+              })
+            ];
+          }
+
+          const photoTable = new Table({
+            width: { size: totalTableWidth, type: WidthType.DXA },
+            layout: TableLayoutType.FIXED,
+            rows: [
+              new TableRow({
+                height: { value: 380, rule: HeightRule.EXACT },
+                children: [
+                  makeCell(pText('缺失照片', { bold: true, align: AlignmentType.CENTER }), { width: totalTableWidth })
+                ]
+              }),
+              new TableRow({
+                height: { value: photoBoxHeightTwips, rule: HeightRule.EXACT },
+                children: [
+                  makeCell(imageCellChildren, {
+                    width: totalTableWidth,
+                    vAlign: VerticalAlign.CENTER,
+                    padTop: 40,
+                    padBottom: 40
+                  })
+                ]
+              }),
+              new TableRow({
+                height: { value: 440, rule: HeightRule.AT_LEAST },
+                children: [
+                  makeCell(
+                    pText(`日期：${attDateStr}　　地點：${attLocStr}　　說明：${attDescStr}`, { size: baseFontSize - 1 }),
+                    { width: totalTableWidth }
+                  )
+                ]
+              })
+            ]
+          });
+
+          photoChildren.push(photoTable);
+        });
+
+        const doc = new Document({
+          sections: [
+            {
+              properties: {
+                page: {
+                  margin: {
+                    top: pageMarginTwips,
+                    bottom: pageMarginTwips,
+                    left: pageMarginTwips,
+                    right: pageMarginTwips
+                  }
+                }
+              },
+              children: [
+                titlePara,
+                subTitlePara,
+                docNumPara,
+                mainTable,
+                ...photoChildren
+              ]
+            }
+          ]
+        });
+
+        const blob = await Packer.toBlob(doc);
+        const rawDate = document.getElementById('inspectDate').value || getTodayISO();
+        const fileName = `星宇飛機修護棚廠_缺失改善通知單_${docNumber}_${rawDate}.docx`;
+        saveAs(blob, fileName);
+
+        // 匯出成功後自動記住本次編號
+        saveLastDocNumber(docNumber);
+        showToast(`已下載 ${fileName}`, 'success');
+      } catch (err) {
+        console.error('Word 產生失敗:', err);
+        showToast('產生 Word 檔案時發生錯誤，請稍後再試', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+
+    // ==========================================
+    // 6. 啟動初始化
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadDraft();
+      renderDefects();
+      renderAttachments();
+    });
+  </script>
+</body>
+</html>
